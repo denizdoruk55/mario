@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mini Platform Macerası</title>
+<style>
+  *{box-sizing:border-box} body{margin:0;background:#101b3a;color:#fff;font-family:system-ui,Segoe UI,sans-serif;display:grid;min-height:100vh;place-items:center}
+  .wrap{width:min(960px,96vw);padding:18px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  h1{font-size:clamp(20px,4vw,30px);margin:0;color:#ffe36e}.hud{display:flex;gap:16px;font-weight:700}
+  canvas{width:100%;height:auto;display:block;border:4px solid #fff;border-radius:12px;background:#7bd7ff;image-rendering:pixelated;box-shadow:0 14px 40px #0008}
+  .help{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#dce8ff;font-size:14px;margin-top:10px}
+  button{border:0;border-radius:9px;padding:9px 14px;font-weight:800;background:#ffe36e;color:#17213d;cursor:pointer}
+  .mobile{display:none;gap:10px;justify-content:center;margin-top:12px}.mobile button{min-width:64px;font-size:20px;touch-action:none}
+  @media(max-width:650px){.mobile{display:flex}.help{font-size:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>🍄 Mini Platform Macerası</h1><div class="hud"><span>🪙 <b id="coins">0</b></span><span>❤️ <b id="lives">3</b></span><button id="restart">Yeniden başlat</button></div></div>
+  <canvas id="game" width="900" height="500" aria-label="Platform oyunu"></canvas>
+  <div class="help"><span>Hareket: ← → veya A / D &nbsp; • &nbsp; Zıpla: ↑ / W / Boşluk</span><span>Altınları topla, düşmanlardan kaç ve bayrağa ulaş!</span></div>
+  <div class="mobile"><button data-key="left">◀</button><button data-key="jump">⬆</button><button data-key="right">▶</button></div>
+</div>
+<script>
+(() => {
+ const c=document.getElementById('game'),ctx=c.getContext('2d'),coinEl=document.getElementById('coins'),lifeEl=document.getElementById('lives');
+ const W=c.width,H=c.height,keys={}; let player,coins,enemies,camera,score,lives,won,gameOver,platforms,flag;
+ const levelWidth=1900;
+ function reset(){
+  score=0;lives=3;won=false;gameOver=false;camera=0;
+  player={x:55,y:350,w:30,h:42,vx:0,vy:0,on:false,inv:0};
+  platforms=[
+   [0,450,420,50],[480,450,270,50],[810,450,300,50],[1170,450,300,50],[1530,450,370,50],
+   [170,355,120,18],[365,300,110,18],[570,355,110,18],[720,285,110,18],[930,350,120,18],
+   [1080,285,120,18],[1280,350,120,18],[1450,290,100,18],[1650,350,130,18]
+  ];
+  coins=[[205,320],[400,265],[605,320],[755,250],[975,315],[1125,250],[1325,315],[1490,255],[1700,315]].map(([x,y])=>({x,y,r:10,taken:false}));
+  enemies=[{x:520,y:416,v:1.2,min:490,max:720},{x:890,y:416,v:1.5,min:830,max:1080},{x:1330,y:416,v:1.3,min:1190,max:1450},{x:1660,y:416,v:1.6,min:1550,max:1850}];
+  flag={x:1830,y:320}; updateHud();
+ }
+ function updateHud(){coinEl.textContent=score;lifeEl.textContent=lives}
+ function hit(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+ function respawn(){lives--;updateHud();if(lives<=0){gameOver=true;return}player.x=Math.max(30,camera+40);player.y=350;player.vx=player.vy=0;player.inv=100}
+ function update(){
+  if(won||gameOver)return;
+  const left=keys.ArrowLeft||keys.a||keys.A, right=keys.ArrowRight||keys.d||keys.D, jump=keys.ArrowUp||keys.w||keys.W||keys[' '];
+  player.vx=left?-3.4:right?3.4:0;
+  if(jump&&player.on){player.vy=-11.5;player.on=false}
+  player.vy+=.48; if(player.vy>12)player.vy=12;
+  player.x+=player.vx; player.x=Math.max(0,Math.min(levelWidth-player.w,player.x));
+  player.y+=player.vy;player.on=false;
+  for(const p of platforms){const r={x:p[0],y:p[1],w:p[2],h:p[3]};if(hit(player,r)&&player.vy>=0&&player.y+player.h-player.vy<=r.y+8){player.y=r.y-player.h;player.vy=0;player.on=true}}
+  if(player.y>H+80)respawn();
+  coins.forEach(o=>{if(!o.taken&&Math.hypot(player.x+15-o.x,player.y+20-o.y)<27){o.taken=true;score++;updateHud()}});
+  enemies.forEach(e=>{e.x+=e.v;if(e.x<e.min||e.x>e.max)e.v*=-1;const r={x:e.x,y:e.y,w:30,h:30};if(hit(player,r)&&player.inv<=0){if(player.vy>1&&player.y+player.h-r.y<18){e.x=-100;player.vy=-8}else respawn()}});
+  if(player.inv>0)player.inv--;
+  if(player.x+player.w>flag.x&&player.y+player.h>flag.y-50)won=true;
+  camera=Math.max(0,Math.min(levelWidth-W,player.x-W*.38));
+ }
+ function draw(){
+  ctx.clearRect(0,0,W,H);
+  // sky and clouds
+  ctx.fillStyle='#7bd7ff';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#fff';[[100,90],[330,130],[610,75],[820,145]].forEach(([x,y])=>{let xx=(x-camera*.25+W*2)%W;ctx.beginPath();ctx.arc(xx,y,22,0,7);ctx.arc(xx+24,y-8,28,0,7);ctx.arc(xx+50,y,20,0,7);ctx.fill()});
+  // distant hills
+  ctx.fillStyle='#79c96b';for(let x=-100;x<W+150;x+=190){ctx.beginPath();ctx.arc(x-camera*.45%190+190,450,95,Math.PI,0);ctx.fill()}
+  ctx.save();ctx.translate(-camera,0);
+  // platforms
+  platforms.forEach(p=>{ctx.fillStyle='#a85b2a';ctx.fillRect(...p);ctx.fillStyle='#5acb55';ctx.fillRect(p[0],p[1],p[2],8);ctx.strokeStyle='#713c20';ctx.lineWidth=2;for(let x=p[0]+25;x<p[0]+p[2];x+=45){ctx.beginPath();ctx.moveTo(x,p[1]+10);ctx.lineTo(x,p[1]+p[3]);ctx.stroke()}});
+  // coins
+  coins.forEach(o=>{if(o.taken)return;ctx.fillStyle='#ffcf28';ctx.beginPath();ctx.ellipse(o.x,o.y,7,11,0,0,7);ctx.fill();ctx.strokeStyle='#e99500';ctx.stroke()});
+  // enemies
+  enemies.forEach(e=>{if(e.x<0)return;ctx.fillStyle='#8d3d9e';ctx.beginPath();ctx.roundRect(e.x,e.y,30,30,8);ctx.fill();ctx.fillStyle='white';ctx.fillRect(e.x+6,e.y+8,6,7);ctx.fillRect(e.x+19,e.y+8,6,7);ctx.fillStyle='#222';ctx.fillRect(e.x+9,e.y+10,3,4);ctx.fillRect(e.x+21,e.y+10,3,4)});
+  // flag
+  ctx.fillStyle='#eee';ctx.fillRect(flag.x,flag.y,6,130);ctx.fillStyle='#ff4d5a';ctx.beginPath();ctx.moveTo(flag.x+6,flag.y);ctx.lineTo(flag.x+58,flag.y+18);ctx.lineTo(flag.x+6,flag.y+36);ctx.fill();
+  // player: original pixel adventurer
+  if(!(player.inv>0&&Math.floor(player.inv/6)%2===0)){
+   ctx.fillStyle='#e94b4b';ctx.fillRect(player.x+4,player.y,23,10);ctx.fillRect(player.x,player.y+8,30,7);
+   ctx.fillStyle='#ffd2a1';ctx.fillRect(player.x+5,player.y+13,20,13);
+   ctx.fillStyle='#253b78';ctx.fillRect(player.x+3,player.y+26,24,12);
+   ctx.fillStyle='#633b25';ctx.fillRect(player.x+2,player.y+37,11,5);ctx.fillRect(player.x+18,player.y+37,11,5);
+   ctx.fillStyle='#222';ctx.fillRect(player.x+19,player.y+17,3,4);
+  }
+  ctx.restore();
+  if(won||gameOver){ctx.fillStyle='#07152dcc';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 42px system-ui';ctx.fillText(won?'BÖLÜM TAMAMLANDI!':'OYUN BİTTİ',W/2,H/2-12);ctx.font='20px system-ui';ctx.fillText(won?`Harika! ${score} altın topladın.`:'Tekrar denemek için “Yeniden başlat”a bas.',W/2,H/2+30)}
+ }
+ function loop(){update();draw();requestAnimationFrame(loop)}
+ window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp',' '].includes(e.key))e.preventDefault();keys[e.key]=true});
+ window.addEventListener('keyup',e=>keys[e.key]=false);
+ document.querySelectorAll('[data-key]').forEach(b=>{const k=b.dataset.key,down=e=>{e.preventDefault();keys[k==='left'?'ArrowLeft':k==='right'?'ArrowRight':' ']=true},up=e=>{e.preventDefault();keys[k==='left'?'ArrowLeft':k==='right'?'ArrowRight':' ']=false};b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointerleave',up);b.addEventListener('pointercancel',up)});
+ document.getElementById('restart').addEventListener('click',reset);
+ reset();loop();
+})();
+</script>
+</body>
+</html>
